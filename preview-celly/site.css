@@ -270,3 +270,13 @@ html.vfake{overflow:hidden}
 .so-chip.now{outline:3px solid var(--sun);outline-offset:1px}
 .together{margin:14px 0;padding:14px 16px;border:2px solid var(--line);border-radius:var(--radius);background:var(--paper)}
 .together p{margin:.3em 0}
+
+/* pop-up player on unit pages */
+html.vmopen{overflow:hidden}
+.vmodal{position:fixed;inset:0;z-index:150;background:rgba(31,42,68,.82);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.vm-in{background:var(--cream);border-radius:var(--radius);padding:14px 16px 10px;width:min(960px,100%);max-height:100%;overflow:auto;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.vm-top{display:flex;align-items:center;gap:12px}
+.vm-top h2{margin:0;font-size:1.25em;flex:1}
+.vm-in .video{margin:12px 0 4px}
+.vm-more{margin:10px 0 4px}
+@media (max-width:600px){.vmodal{padding:0}.vm-in{border-radius:0;min-height:100%;padding:12px}.vctl .btn{padding:.5em .7em}}

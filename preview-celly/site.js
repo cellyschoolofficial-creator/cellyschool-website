@@ -1,3 +1,65 @@
+/* Celly's video player, used on lesson pages and in the pop-up player on unit pages */
+window.csPlayer=function(box,vid,slug){
+  var player=null,startAt=0,timer=null,vtT=null;
+  function startVideo(at){
+    if(player){try{player.seekTo(at||0,true);player.playVideo();}catch(e){}return;}
+    startAt=at||0;
+    if(window.csTrack)csTrack('video-play',{lesson:slug});
+    // Celly's own controls: the video plays here, and nothing in it links away to YouTube.
+    box.innerHTML='<div id="ytPlayer"></div><div class="vshield" aria-hidden="true"></div>'+
+      '<div class="vcover"><img src="/img/celly.png" alt=""><p class="vcover-t">Ready?</p><button type="button" class="btn primary vcover-b">▶ Play</button></div>';
+    var ctl=document.createElement('div');ctl.className='vctl';
+    ctl.innerHTML='<button type="button" class="btn" data-v="pp">⏸ Pause</button><button type="button" class="btn" data-v="back">⏪ Back 10 seconds</button><button type="button" class="btn" data-v="cc" aria-pressed="false">💬 Subtitles: off</button><button type="button" class="btn" data-v="fs">⛶ Full screen</button><span class="vt"></span>';
+    var wrap=document.createElement('div');wrap.className='vwrap';box.parentNode.insertBefore(wrap,box);wrap.appendChild(box);wrap.appendChild(ctl);
+    var cover=box.querySelector('.vcover'),ct=box.querySelector('.vcover-t'),cb=box.querySelector('.vcover-b'),pp=ctl.querySelector('[data-v=pp]'),vt=ctl.querySelector('.vt');
+    function fmt(x){x=Math.max(0,Math.round(x));return Math.floor(x/60)+':'+('0'+(x%60)).slice(-2);}
+    function play(){if(player&&player.playVideo)player.playVideo();}
+    function pause(){if(player&&player.pauseVideo)player.pauseVideo();}
+    box.querySelector('.vshield').onclick=pause;
+    cb.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===0)player.seekTo(0,true);play();};
+    pp.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===1)pause();else play();};
+    // full screen: the whole player with Celly's controls (real full screen where the browser allows it, otherwise fill the window)
+    var fsB=ctl.querySelector('[data-v=fs]');
+    function isFs(){return document.fullscreenElement===wrap||document.webkitFullscreenElement===wrap||wrap.classList.contains('fake');}
+    function fsLabel(){fsB.textContent=isFs()?'✕ Exit full screen':'⛶ Full screen';}
+    fsB.onclick=function(){
+      if(isFs()){if(wrap.classList.contains('fake')){wrap.classList.remove('fake');document.documentElement.classList.remove('vfake');}else(document.exitFullscreen||document.webkitExitFullscreen).call(document);fsLabel();return;}
+      var rq=wrap.requestFullscreen||wrap.webkitRequestFullscreen;
+      if(rq){try{var pr=rq.call(wrap);if(pr&&pr.catch)pr.catch(function(){wrap.classList.add('fake');document.documentElement.classList.add('vfake');fsLabel();});}catch(e){wrap.classList.add('fake');document.documentElement.classList.add('vfake');}}
+      else{wrap.classList.add('fake');document.documentElement.classList.add('vfake');}
+      fsLabel();if(window.csTrack)csTrack('video-fullscreen',{lesson:slug});
+    };
+    document.addEventListener('fullscreenchange',fsLabel);document.addEventListener('webkitfullscreenchange',fsLabel);
+    var ccOn=false,ccB=ctl.querySelector('[data-v=cc]');
+    ccB.onclick=function(){if(!player)return;ccOn=!ccOn;try{if(ccOn){player.loadModule('captions');player.setOption('captions','track',{languageCode:'en'});}else player.unloadModule('captions');}catch(e){}
+      ccB.textContent='💬 Subtitles: '+(ccOn?'on':'off');ccB.setAttribute('aria-pressed',ccOn?'true':'false');if(window.csTrack)csTrack('subtitles',{on:ccOn});};
+    ctl.querySelector('[data-v=back]').onclick=function(){if(player&&player.getCurrentTime){player.seekTo(Math.max(0,player.getCurrentTime()-10),true);play();}};
+    function make(){
+      var secs=0,dur=0,last=0;timer=null;
+      player=new YT.Player('ytPlayer',{videoId:vid,host:'https://www.youtube-nocookie.com',
+        playerVars:{autoplay:1,start:startAt,rel:0,modestbranding:1,playsinline:1,controls:0,disablekb:1,fs:0,iv_load_policy:3,cc_load_policy:0},
+        events:{onReady:function(e){try{e.target.playVideo();}catch(x){}},
+          onStateChange:function(e){
+            clearInterval(timer);
+            if(e.data===1&&!ccOn){try{player.unloadModule('captions');}catch(x){}}
+            if(e.data===1){cover.hidden=true;pp.textContent='⏸ Pause';last=Date.now();timer=setInterval(function(){
+              var now=Date.now();secs+=Math.min(5,(now-last)/1000);last=now;
+              try{dur=player.getDuration()||dur;}catch(x){}
+              if(window.csWatched)csWatched(slug,secs,dur);
+            },2000);}
+            else if(e.data===2){ct.textContent='Paused';cb.textContent='▶ Carry on watching';cover.hidden=false;pp.textContent='▶ Play';}
+            else if(e.data===0){ct.textContent='✓ Well done! You watched the whole lesson.';cb.textContent='🔁 Watch it again';cover.hidden=false;pp.textContent='▶ Play';}
+          }}});
+      var f=box.querySelector('iframe');if(f){f.title='Lesson video';f.setAttribute('allow','autoplay; encrypted-media; picture-in-picture');}
+      vtT=setInterval(function(){if(player&&player.getCurrentTime&&player.getDuration){var d=player.getDuration();if(d)vt.textContent=fmt(player.getCurrentTime())+' of '+fmt(d);}},500);
+    }
+    if(window.YT&&window.YT.Player)make();
+    else{var prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=function(){if(prev)prev();make();};
+      var sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';document.head.appendChild(sc);}
+  }
+  startVideo.destroy=function(){clearInterval(timer);clearInterval(vtT);try{if(player&&player.destroy)player.destroy();}catch(e){}player=null;};
+  return startVideo;
+};
 /* School order (Nov 2026): a parent can set the order their school teaches the units.
    Saved on this device (localStorage "cs_order"); every "Next" suggestion follows it. */
 window.CSOrder=(function(){
@@ -58,63 +120,7 @@ window.CSOrder=(function(){
   b.style.backgroundImage='url(https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg)';
   b.innerHTML='<span class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span>';
   var slug=location.pathname.replace(/^\/(preview-[a-z0-9-]+\/)?/,'').replace(/\.html$/,'');
-  var player=null,startAt=0;
-  function startVideo(at){
-    if(player){try{player.seekTo(at||0,true);player.playVideo();}catch(e){}return;}
-    startAt=at||0;
-    if(window.csTrack)csTrack('video-play',{lesson:slug});
-    // Celly's own controls: the video plays here, and nothing in it links away to YouTube.
-    box.innerHTML='<div id="ytPlayer"></div><div class="vshield" aria-hidden="true"></div>'+
-      '<div class="vcover"><img src="/img/celly.png" alt=""><p class="vcover-t">Ready?</p><button type="button" class="btn primary vcover-b">▶ Play</button></div>';
-    var ctl=document.createElement('div');ctl.className='vctl';
-    ctl.innerHTML='<button type="button" class="btn" data-v="pp">⏸ Pause</button><button type="button" class="btn" data-v="back">⏪ Back 10 seconds</button><button type="button" class="btn" data-v="cc" aria-pressed="false">💬 Subtitles: off</button><button type="button" class="btn" data-v="fs">⛶ Full screen</button><span class="vt"></span>';
-    var wrap=document.createElement('div');wrap.className='vwrap';box.parentNode.insertBefore(wrap,box);wrap.appendChild(box);wrap.appendChild(ctl);
-    var cover=box.querySelector('.vcover'),ct=box.querySelector('.vcover-t'),cb=box.querySelector('.vcover-b'),pp=ctl.querySelector('[data-v=pp]'),vt=ctl.querySelector('.vt');
-    function fmt(x){x=Math.max(0,Math.round(x));return Math.floor(x/60)+':'+('0'+(x%60)).slice(-2);}
-    function play(){if(player&&player.playVideo)player.playVideo();}
-    function pause(){if(player&&player.pauseVideo)player.pauseVideo();}
-    box.querySelector('.vshield').onclick=pause;
-    cb.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===0)player.seekTo(0,true);play();};
-    pp.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===1)pause();else play();};
-    // full screen: the whole player with Celly's controls (real full screen where the browser allows it, otherwise fill the window)
-    var fsB=ctl.querySelector('[data-v=fs]');
-    function isFs(){return document.fullscreenElement===wrap||document.webkitFullscreenElement===wrap||wrap.classList.contains('fake');}
-    function fsLabel(){fsB.textContent=isFs()?'✕ Exit full screen':'⛶ Full screen';}
-    fsB.onclick=function(){
-      if(isFs()){if(wrap.classList.contains('fake')){wrap.classList.remove('fake');document.documentElement.classList.remove('vfake');}else(document.exitFullscreen||document.webkitExitFullscreen).call(document);fsLabel();return;}
-      var rq=wrap.requestFullscreen||wrap.webkitRequestFullscreen;
-      if(rq){try{var pr=rq.call(wrap);if(pr&&pr.catch)pr.catch(function(){wrap.classList.add('fake');document.documentElement.classList.add('vfake');fsLabel();});}catch(e){wrap.classList.add('fake');document.documentElement.classList.add('vfake');}}
-      else{wrap.classList.add('fake');document.documentElement.classList.add('vfake');}
-      fsLabel();if(window.csTrack)csTrack('video-fullscreen',{lesson:slug});
-    };
-    document.addEventListener('fullscreenchange',fsLabel);document.addEventListener('webkitfullscreenchange',fsLabel);
-    var ccOn=false,ccB=ctl.querySelector('[data-v=cc]');
-    ccB.onclick=function(){if(!player)return;ccOn=!ccOn;try{if(ccOn){player.loadModule('captions');player.setOption('captions','track',{languageCode:'en'});}else player.unloadModule('captions');}catch(e){}
-      ccB.textContent='💬 Subtitles: '+(ccOn?'on':'off');ccB.setAttribute('aria-pressed',ccOn?'true':'false');if(window.csTrack)csTrack('subtitles',{on:ccOn});};
-    ctl.querySelector('[data-v=back]').onclick=function(){if(player&&player.getCurrentTime){player.seekTo(Math.max(0,player.getCurrentTime()-10),true);play();}};
-    function make(){
-      var secs=0,dur=0,last=0,timer=null;
-      player=new YT.Player('ytPlayer',{videoId:vid,host:'https://www.youtube-nocookie.com',
-        playerVars:{autoplay:1,start:startAt,rel:0,modestbranding:1,playsinline:1,controls:0,disablekb:1,fs:0,iv_load_policy:3,cc_load_policy:0},
-        events:{onReady:function(e){try{e.target.playVideo();}catch(x){}},
-          onStateChange:function(e){
-            clearInterval(timer);
-            if(e.data===1&&!ccOn){try{player.unloadModule('captions');}catch(x){}}
-            if(e.data===1){cover.hidden=true;pp.textContent='⏸ Pause';last=Date.now();timer=setInterval(function(){
-              var now=Date.now();secs+=Math.min(5,(now-last)/1000);last=now;
-              try{dur=player.getDuration()||dur;}catch(x){}
-              if(window.csWatched)csWatched(slug,secs,dur);
-            },2000);}
-            else if(e.data===2){ct.textContent='Paused';cb.textContent='▶ Carry on watching';cover.hidden=false;pp.textContent='▶ Play';}
-            else if(e.data===0){ct.textContent='✓ Well done! You watched the whole lesson.';cb.textContent='🔁 Watch it again';cover.hidden=false;pp.textContent='▶ Play';}
-          }}});
-      var f=box.querySelector('iframe');if(f){f.title='Lesson video';f.setAttribute('allow','autoplay; encrypted-media; picture-in-picture');}
-      setInterval(function(){if(player&&player.getCurrentTime&&player.getDuration){var d=player.getDuration();if(d)vt.textContent=fmt(player.getCurrentTime())+' of '+fmt(d);}},500);
-    }
-    if(window.YT&&window.YT.Player)make();
-    else{var prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=function(){if(prev)prev();make();};
-      var sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';document.head.appendChild(sc);}
-  }
+  var startVideo=window.csPlayer(box,vid,slug);
   b.addEventListener('click',function(){startVideo(0);});
   // chapter times jump inside the video on this page (instead of opening YouTube)
   document.querySelectorAll('.t[data-s] a').forEach(function(a){a.removeAttribute('target');a.addEventListener('click',function(e){
@@ -133,6 +139,7 @@ window.CSOrder=(function(){
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function isDone(p,slug){var l=p.lessons[slug]||{},g=p.games[slug]||{};return !!(l.watched||g.done);}
   // a video counts as watched only after most of it has really played (70%, or 6 minutes if YouTube gives no length)
+  window.csOpened=function(slug,name){var p=load(),l=p.lessons[slug]=p.lessons[slug]||{};if(name)l.name=l.name||name;l.seen=l.seen||Date.now();l.t=Date.now();p.last={kind:'lesson',slug:slug,t:Date.now()};save(p);};
   window.csWatched=function(slug,secs,dur){var p=load(),l=p.lessons[slug]=p.lessons[slug]||{};l.secs=Math.max(l.secs||0,Math.round(secs));if(dur)l.dur=Math.round(dur);
     if(!l.watched&&(dur?secs>=0.7*dur:secs>=360)){l.watched=Date.now();if(window.csTrack)csTrack('video-watched',{lesson:slug});}save(p);};
 
@@ -299,4 +306,45 @@ window.CSOrder=(function(){
   b.onclick=function(){CSProg.update(function(p){var l=p.lessons[slug]=p.lessons[slug]||{};l.watched=Date.now();l.together=1;l.t=Date.now();});
     if(window.csTrack)csTrack('watched-together',{lesson:slug});show();};
   show();
+})();
+
+/* ---------- Pop-up player on unit pages (preview, 28 Nov 2026) ----------
+   Tapping a lesson card whose video is live opens the video right here and starts it.
+   The tap itself starts the video, so it plays with sound on phones too.
+   YouTube is only contacted after the tap. Ctrl/Cmd-click still opens the lesson page. */
+(function(){
+  if(!window.csPlayer)return;
+  function esc(x){return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  var open=null;
+  function close(){
+    if(!open)return;var m=open;open=null;
+    try{m.sv.destroy();}catch(e){}
+    if(document.fullscreenElement&&document.exitFullscreen){try{document.exitFullscreen();}catch(e){}}
+    document.documentElement.classList.remove('vfake','vmopen');
+    m.el.remove();
+    if(m.back&&m.back.focus)m.back.focus();
+    if(window.csTrack)csTrack('video-popup-close',{lesson:m.slug});
+  }
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&open&&!document.fullscreenElement)close();});
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a.card[data-vid]');
+    if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    var from=a.getAttribute('data-from');if(from&&Date.now()<Date.parse(from))return;
+    e.preventDefault();
+    var vid=a.getAttribute('data-vid'),slug=a.getAttribute('data-slug'),name=a.getAttribute('data-name')||'',href=a.getAttribute('href');
+    var el=document.createElement('div');el.className='vmodal';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Lesson video: '+name);
+    el.innerHTML='<div class="vm-in"><div class="vm-top"><h2>'+esc(name)+'</h2><button type="button" class="btn vm-x">✕ Close</button></div>'+
+      '<div class="video"></div>'+
+      '<p class="vm-more"><a class="btn primary" href="'+esc(href)+'">📄 Workbook and lesson parts</a></p></div>';
+    document.body.appendChild(el);document.documentElement.classList.add('vmopen');
+    var box=el.querySelector('.video');
+    var sv=window.csPlayer(box,vid,slug);
+    open={el:el,sv:sv,slug:slug,back:a};
+    if(window.csOpened)csOpened(slug,name.replace(/^7[A-L][a-e]\s+/,''));
+    if(window.csTrack)csTrack('video-popup-open',{lesson:slug});
+    sv(0);
+    el.querySelector('.vm-x').onclick=close;
+    el.addEventListener('click',function(ev){if(ev.target===el)close();});
+    el.querySelector('.vm-x').focus({preventScroll:true});
+  });
 })();
