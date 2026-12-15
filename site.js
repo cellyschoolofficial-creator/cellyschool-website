@@ -73,9 +73,13 @@ window.CSOrder=(function(){
     function fmt(x){x=Math.max(0,Math.round(x));return Math.floor(x/60)+':'+('0'+(x%60)).slice(-2);}
     function play(){if(player&&player.playVideo)player.playVideo();}
     function pause(){if(player&&player.pauseVideo)player.pauseVideo();}
-    box.querySelector('.vshield').onclick=pause;
-    cb.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===0)player.seekTo(0,true);play();};
-    pp.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===1)pause();else play();};
+    var shield=box.querySelector('.vshield'),hint=document.createElement('p');hint.className='muted vhint';hint.hidden=true;hint.textContent='Tap the video to start it.';ctl.appendChild(hint);
+    shield.onclick=pause;
+    // Some phones block "play" from our own button (Dec 2026: repeated taps on ▶ Play seen on a phone).
+    // If the video has not started 2 seconds after a tap, let the child tap YouTube's own play button instead.
+    function letTap(){var s=player&&player.getPlayerState?player.getPlayerState():-1;if(s===1||s===3)return;cover.hidden=true;shield.style.pointerEvents='none';hint.hidden=false;}
+    cb.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===0)player.seekTo(0,true);play();setTimeout(letTap,2000);};
+    pp.onclick=function(){if(player&&player.getPlayerState&&player.getPlayerState()===1)pause();else{play();setTimeout(letTap,2000);}};
     // full screen: the whole player with Celly's controls (real full screen where the browser allows it, otherwise fill the window)
     var fsB=ctl.querySelector('[data-v=fs]');
     function isFs(){return document.fullscreenElement===wrap||document.webkitFullscreenElement===wrap||wrap.classList.contains('fake');}
@@ -100,7 +104,7 @@ window.CSOrder=(function(){
           onStateChange:function(e){
             clearInterval(timer);
             if(e.data===1&&!ccOn){try{player.unloadModule('captions');}catch(x){}}
-            if(e.data===1){cover.hidden=true;pp.textContent='⏸ Pause';last=Date.now();timer=setInterval(function(){
+            if(e.data===1){cover.hidden=true;shield.style.pointerEvents='';hint.hidden=true;pp.textContent='⏸ Pause';last=Date.now();timer=setInterval(function(){
               var now=Date.now();secs+=Math.min(5,(now-last)/1000);last=now;
               try{dur=player.getDuration()||dur;}catch(x){}
               if(window.csWatched)csWatched(slug,secs,dur);
@@ -120,6 +124,17 @@ window.CSOrder=(function(){
   document.querySelectorAll('.t[data-s] a').forEach(function(a){a.removeAttribute('target');a.addEventListener('click',function(e){
     e.preventDefault();startVideo(+a.parentNode.getAttribute('data-s')||0);box.scrollIntoView({behavior:'smooth',block:'center'});});});
   box.appendChild(b);
+})();
+
+/* Lesson cards (home and unit pages): a "Video Thu 26 Nov 2026" badge becomes "Watch now" once that day's
+   6 pm (Qatar) go-live has passed, so the pages never look out of date between rebuilds (Dec 2026). */
+(function(){
+  var M={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+  document.querySelectorAll('.badge.soon').forEach(function(b){
+    var m=/^Video [A-Z][a-z]{2} (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec((b.textContent||'').trim());
+    if(!m||!(m[2] in M))return;
+    if(Date.now()>=Date.UTC(+m[3],M[m[2]],+m[1],15,0,0)){b.textContent='Watch now';b.classList.remove('soon');}
+  });
 })();
 
 /* ---------- Progress on this device (Stage 2, Nov 2026) ----------
